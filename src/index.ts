@@ -11,6 +11,23 @@ export interface Env {
 }
 
 export default {
+  async fetch(
+    _request: Request,
+    _env: Env,
+    _ctx: ExecutionContext,
+  ): Promise<Response> {
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        message: 'Queue consumer only; send messages to the queue.',
+      }),
+      {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      },
+    );
+  },
+
   async queue(
     batch: MessageBatch,
     env: Env,
