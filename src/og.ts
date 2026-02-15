@@ -1,10 +1,29 @@
 /**
+ * 解碼 HTML 實體（content 屬性常被 encode）。
+ * 例如 &#x4ee5; → 以、&quot; → "、&amp; → &
+ */
+function decodeHtmlEntities(str: string): string {
+  return str
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) =>
+      String.fromCodePoint(parseInt(hex, 16)),
+    )
+    .replace(/&#(\d+);/g, (_, dec) =>
+      String.fromCodePoint(parseInt(dec, 10)),
+    )
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+/**
  * 從 HTML 字串中擷取 Open Graph meta 的 content 值。
  * 支援 property="og:title" / property='og:title' 與 content 雙/單引號。
+ * 回傳前會解碼 HTML 實體（如 &#x...;、&quot;、&amp;）。
  */
 export function getOgContent(html: string, property: string): string | null {
   const escaped = property.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  // property 在前或 content 在前都可
   const patterns = [
     new RegExp(
       `property=["']${escaped}["'][^>]+content=["']([^"']*)["']`,
@@ -17,7 +36,9 @@ export function getOgContent(html: string, property: string): string | null {
   ];
   for (const re of patterns) {
     const m = html.match(re);
-    if (m?.[1]) return m[1].trim();
+    if (m?.[1]) {
+      return decodeHtmlEntities(m[1].trim());
+    }
   }
   return null;
 }
