@@ -13,3 +13,8 @@ max_batch_timeout = 30
 # 或於 wrangler.toml 使用 vars（勿提交真實密鑰）
 [vars]
 BACKEND_URL = "https://save-it-backend-uqro.onrender.com"
+
+[observability]
+[observability.logs]
+enabled = false
+invocation_logs = true
