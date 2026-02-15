@@ -1,0 +1,94 @@
+import { getOgImage, getOgTitle } from './og';
+
+export interface QueueMessageBody {
+  bookmarkId: string;
+  url: string;
+}
+
+export interface Env {
+  BACKEND_URL: string;
+  INTERNAL_SECRET: string;
+}
+
+export default {
+  async queue(
+    batch: MessageBatch,
+    env: Env,
+    _ctx: ExecutionContext,
+  ): Promise<void> {
+    for (const message of batch.messages) {
+      const body = message.body as QueueMessageBody;
+      const { bookmarkId, url } = body;
+
+      if (!bookmarkId || !url) {
+        console.warn('[OG] invalid message, missing bookmarkId or url', body);
+        message.ack();
+        continue;
+      }
+
+      try {
+        const res = await fetch(url, {
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (compatible; SaveItOG/1.0; +https://github.com/save-it)',
+          },
+        });
+
+        if (!res.ok) {
+          throw new Error(`fetch ${url} failed: ${res.status}`);
+        }
+
+        const html = await res.text();
+        const title = getOgTitle(html) ?? undefined;
+        const cover_photo_url = getOgImage(html) ?? undefined;
+
+        const updateRes = await fetch(
+          `${env.BACKEND_URL.replace(/\/$/, '')}/internal/bookmarks/og`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-internal-secret': env.INTERNAL_SECRET,
+            },
+            body: JSON.stringify({
+              id: bookmarkId,
+              title,
+              cover_photo_url,
+              og_status: 'done',
+            }),
+          },
+        );
+
+        if (!updateRes.ok) {
+          const errText = await updateRes.text();
+          throw new Error(
+            `POST /internal/bookmarks/og failed: ${updateRes.status} ${errText.slice(0, 200)}`,
+          );
+        }
+
+        message.ack();
+      } catch (err) {
+        console.error('[OG] failed', bookmarkId, url, err);
+        try {
+          await fetch(
+            `${env.BACKEND_URL.replace(/\/$/, '')}/internal/bookmarks/og`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-internal-secret': env.INTERNAL_SECRET,
+              },
+              body: JSON.stringify({
+                id: bookmarkId,
+                og_status: 'error',
+              }),
+            },
+          );
+        } catch (updateErr) {
+          console.error('[OG] failed to report error status', updateErr);
+        }
+        message.retry();
+      }
+    }
+  },
+} satisfies ExportedHandler<Env>;

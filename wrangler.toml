@@ -1,0 +1,15 @@
+name = "save-it-og-worker"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+
+# 與 save-it-backend 推送的 Queue 名稱一致（在 Cloudflare Dashboard 或 wrangler 建立的 Queue）
+[[queues.consumers]]
+queue = "save-it-og"
+max_batch_size = 10
+max_batch_timeout = 30
+
+# 部署時設定：後端 API 基底 URL、內部 API 密鑰
+# wrangler secret put INTERNAL_SECRET
+# 或於 wrangler.toml 使用 vars（勿提交真實密鑰）
+[vars]
+BACKEND_URL = "https://save-it-backend-uqro.onrender.com"
