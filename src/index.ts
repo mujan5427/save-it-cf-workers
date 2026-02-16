@@ -54,6 +54,7 @@ export default {
           throw new Error(`fetch ${url} failed: ${res.status}`);
         }
         let html = await res.text();
+        console.log("[OG] html", html);
 
         let canonical: string | null = null;
         try {
