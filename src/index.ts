@@ -23,11 +23,19 @@ function isYouTubeUrl(url: string): boolean {
   }
 }
 
-function isInstagramUrl(url: string): boolean {
+function isMetaCrawlerUrl(url: string): boolean {
   try {
-    const u = new URL(url);
+    const host = new URL(url).hostname.toLowerCase();
     return (
-      u.hostname === "instagram.com" || u.hostname === "www.instagram.com"
+      host === "facebook.com" ||
+      host === "www.facebook.com" ||
+      host === "fb.com" ||
+      host === "www.fb.com" ||
+      host === "fb.watch" ||
+      host === "instagram.com" ||
+      host === "www.instagram.com" ||
+      host === "threads.net" ||
+      host === "www.threads.net"
     );
   } catch {
     return false;
@@ -69,7 +77,7 @@ export default {
 
       console.log("[OG] processing", bookmarkId, url);
       try {
-        const userAgent = isInstagramUrl(url)
+        const userAgent = isMetaCrawlerUrl(url)
           ? "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)"
           : "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
         const fetchOpts = { headers: { "User-Agent": userAgent } };
