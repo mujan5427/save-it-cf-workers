@@ -23,23 +23,6 @@ function isYouTubeUrl(url: string): boolean {
   }
 }
 
-function isMetaCrawlerUrl(url: string): boolean {
-  try {
-    const host = new URL(url).hostname.toLowerCase();
-    return (
-      host === "facebook.com" ||
-      host === "www.facebook.com" ||
-      host === "fb.com" ||
-      host === "www.fb.com" ||
-      host === "fb.watch" ||
-      host === "instagram.com" ||
-      host === "www.instagram.com"
-    );
-  } catch {
-    return false;
-  }
-}
-
 export default {
   async fetch(
     _request: Request,
@@ -75,9 +58,8 @@ export default {
 
       console.log("[OG] processing", bookmarkId, url);
       try {
-        const userAgent = isMetaCrawlerUrl(url)
-          ? "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)"
-          : "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+        const userAgent =
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
         const fetchOpts = { headers: { "User-Agent": userAgent } };
 
         let title: string | undefined;
