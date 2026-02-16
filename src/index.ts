@@ -56,7 +56,8 @@ export default {
         }
         let html = await res.text();
         console.log("[OG] html length", html.length);
-        console.log("[OG] html (max 10k)", html.slice(0, 10_000));
+        const metaTags = html.match(/<meta[^>]*>/gi) ?? [];
+        console.log("[OG] meta elements", metaTags);
 
         let canonical: string | null = null;
         try {
