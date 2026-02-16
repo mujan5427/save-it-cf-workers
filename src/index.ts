@@ -133,10 +133,15 @@ export default {
                 const nextRes = await fetch(nextUrl, fetchOpts);
                 if (nextRes.ok) {
                   res = nextRes;
+                  console.log("[OG] Facebook next redirect fetched", nextUrl);
                 }
               }
             } catch {
               /* ignore next redirect parse/fetch errors */
+              console.warn(
+                "[OG] Facebook next redirect parse/fetch errors",
+                res.url,
+              );
             }
           }
           let html = await res.text();
