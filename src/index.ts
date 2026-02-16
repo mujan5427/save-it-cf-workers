@@ -59,19 +59,20 @@ export default {
         try {
           const raw = getCanonicalUrl(html);
           const invalidHref =
-            !raw ||
-            /undefined|null/i.test(raw) ||
-            /\/login\//i.test(raw);
+            !raw || /undefined|null/i.test(raw) || /\/login\//i.test(raw);
           if (!invalidHref) {
             const resolved = new URL(raw, url).href;
-            const resolvedInvalid =
-              /\/undefined|\/null|\/login\//i.test(resolved);
+            const resolvedInvalid = /\/undefined|\/null|\/login\//i.test(
+              resolved,
+            );
             if (!resolvedInvalid) {
               canonical = resolved;
             }
           }
+          console.log("[OG] valid canonical", canonical);
         } catch {
           /* invalid canonical, skip */
+          console.warn("[OG] invalid canonical", canonical);
         }
         if (canonical && canonical !== url) {
           console.log("[OG] canonical differs, fetching", canonical);
@@ -86,7 +87,11 @@ export default {
         const title = getOgTitle(html) ?? undefined;
         const cover_photo_url = getOgImage(html) ?? undefined;
         const og_status = title && cover_photo_url ? "done" : "error";
-        console.log("[OG] result", bookmarkId, { title, cover_photo_url, og_status });
+        console.log("[OG] result", bookmarkId, {
+          title,
+          cover_photo_url,
+          og_status,
+        });
 
         const updateRes = await fetch(
           `${env.BACKEND_URL.replace(/\/$/, "")}/internal/bookmarks/og`,
@@ -107,7 +112,12 @@ export default {
 
         if (!updateRes.ok) {
           const errText = await updateRes.text();
-          console.error("[OG] backend update failed", bookmarkId, updateRes.status, errText.slice(0, 200));
+          console.error(
+            "[OG] backend update failed",
+            bookmarkId,
+            updateRes.status,
+            errText.slice(0, 200),
+          );
           throw new Error(
             `POST /internal/bookmarks/og failed: ${updateRes.status} ${errText.slice(0, 200)}`,
           );
