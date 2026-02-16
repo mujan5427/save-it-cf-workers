@@ -1,4 +1,4 @@
-import { getOgImage, getOgTitle } from './og';
+import { getCanonicalUrl, getOgImage, getOgTitle } from './og';
 
 export interface QueueMessageBody {
   bookmarkId: string;
@@ -44,18 +44,30 @@ export default {
       }
 
       try {
-        const res = await fetch(url, {
-          headers: {
-            'User-Agent':
-              'Mozilla/5.0 (compatible; SaveItOG/1.0; +https://github.com/save-it)',
-          },
-        });
+        const userAgent =
+          'Mozilla/5.0 (compatible; SaveItOG/1.0; +https://github.com/save-it)';
+        const fetchOpts = { headers: { 'User-Agent': userAgent } };
 
+        let res = await fetch(url, fetchOpts);
         if (!res.ok) {
           throw new Error(`fetch ${url} failed: ${res.status}`);
         }
+        let html = await res.text();
 
-        const html = await res.text();
+        let canonical: string | null = null;
+        try {
+          const raw = getCanonicalUrl(html);
+          canonical = raw ? new URL(raw, url).href : null;
+        } catch {
+          /* invalid canonical, skip */
+        }
+        if (canonical && canonical !== url) {
+          const canonRes = await fetch(canonical, fetchOpts);
+          if (canonRes.ok) {
+            html = await canonRes.text();
+          }
+        }
+
         const title = getOgTitle(html) ?? undefined;
         const cover_photo_url = getOgImage(html) ?? undefined;
 

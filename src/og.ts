@@ -50,3 +50,22 @@ export function getOgTitle(html: string): string | null {
 export function getOgImage(html: string): string | null {
   return getOgContent(html, 'og:image');
 }
+
+/**
+ * 從 HTML 中擷取 <link rel="canonical" href="..."> 的 href。
+ * 支援 rel="canonical" / rel='canonical' 與 href 雙/單引號。
+ */
+export function getCanonicalUrl(html: string): string | null {
+  const patterns = [
+    /<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']*)["']/i,
+    /<link[^>]+href=["']([^"']*)["'][^>]+rel=["']canonical["']/i,
+  ];
+  for (const re of patterns) {
+    const m = html.match(re);
+    if (m?.[1]) {
+      const url = decodeHtmlEntities(m[1].trim());
+      return url || null;
+    }
+  }
+  return null;
+}
