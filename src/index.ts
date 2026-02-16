@@ -50,6 +50,7 @@ export default {
         const fetchOpts = { headers: { "User-Agent": userAgent } };
 
         let res = await fetch(url, fetchOpts);
+        console.log("[OG] res", res);
         if (!res.ok) {
           throw new Error(`fetch ${url} failed: ${res.status}`);
         }
