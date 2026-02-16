@@ -81,7 +81,7 @@ export default {
       try {
         const userAgent = isMetaCrawlerUrl(url)
           ? "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)"
-          : "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+          : "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36";
         const fetchOpts = { headers: { "User-Agent": userAgent } };
 
         let title: string | undefined;
