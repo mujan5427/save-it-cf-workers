@@ -46,7 +46,7 @@ export default {
       console.log("[OG] processing", bookmarkId, url);
       try {
         const userAgent =
-          "Mozilla/5.0 (compatible; SaveItOG/1.0; +https://github.com/save-it)";
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
         const fetchOpts = { headers: { "User-Agent": userAgent } };
 
         let res = await fetch(url, fetchOpts);
@@ -58,7 +58,18 @@ export default {
         let canonical: string | null = null;
         try {
           const raw = getCanonicalUrl(html);
-          canonical = raw ? new URL(raw, url).href : null;
+          const invalidHref =
+            !raw ||
+            /undefined|null/i.test(raw) ||
+            /\/login\//i.test(raw);
+          if (!invalidHref) {
+            const resolved = new URL(raw, url).href;
+            const resolvedInvalid =
+              /\/undefined|\/null|\/login\//i.test(resolved);
+            if (!resolvedInvalid) {
+              canonical = resolved;
+            }
+          }
         } catch {
           /* invalid canonical, skip */
         }
