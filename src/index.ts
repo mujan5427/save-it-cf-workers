@@ -27,6 +27,11 @@ function isMetaCrawlerUrl(url: string): boolean {
   try {
     const host = new URL(url).hostname.toLowerCase();
     return (
+      host === "facebook.com" ||
+      host === "www.facebook.com" ||
+      host === "fb.com" ||
+      host === "www.fb.com" ||
+      host === "fb.watch" ||
       host === "instagram.com" ||
       host === "www.instagram.com" ||
       host === "threads.net" ||
