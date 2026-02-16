@@ -43,6 +43,7 @@ export default {
         continue;
       }
 
+      console.log("[OG] processing", bookmarkId, url);
       try {
         const userAgent =
           "Mozilla/5.0 (compatible; SaveItOG/1.0; +https://github.com/save-it)";
@@ -62,15 +63,19 @@ export default {
           /* invalid canonical, skip */
         }
         if (canonical && canonical !== url) {
+          console.log("[OG] canonical differs, fetching", canonical);
           const canonRes = await fetch(canonical, fetchOpts);
           if (canonRes.ok) {
             html = await canonRes.text();
+          } else {
+            console.warn("[OG] canonical fetch failed", canonRes.status);
           }
         }
 
         const title = getOgTitle(html) ?? undefined;
         const cover_photo_url = getOgImage(html) ?? undefined;
         const og_status = title && cover_photo_url ? "done" : "error";
+        console.log("[OG] result", bookmarkId, { title, cover_photo_url, og_status });
 
         const updateRes = await fetch(
           `${env.BACKEND_URL.replace(/\/$/, "")}/internal/bookmarks/og`,
@@ -91,11 +96,13 @@ export default {
 
         if (!updateRes.ok) {
           const errText = await updateRes.text();
+          console.error("[OG] backend update failed", bookmarkId, updateRes.status, errText.slice(0, 200));
           throw new Error(
             `POST /internal/bookmarks/og failed: ${updateRes.status} ${errText.slice(0, 200)}`,
           );
         }
 
+        console.log("[OG] done", bookmarkId);
         message.ack();
       } catch (err) {
         console.error("[OG] failed", bookmarkId, url, err);
