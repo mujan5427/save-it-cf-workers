@@ -1,4 +1,4 @@
-import { getCanonicalUrl, getOgImage, getOgTitle } from './og';
+import { getCanonicalUrl, getOgImage, getOgTitle } from "./og";
 
 export interface QueueMessageBody {
   bookmarkId: string;
@@ -19,11 +19,11 @@ export default {
     return new Response(
       JSON.stringify({
         ok: true,
-        message: 'Queue consumer only; send messages to the queue.',
+        message: "Queue consumer only; send messages to the queue.",
       }),
       {
         status: 200,
-        headers: { 'Content-Type': 'application/json' },
+        headers: { "Content-Type": "application/json" },
       },
     );
   },
@@ -38,15 +38,15 @@ export default {
       const { bookmarkId, url } = body;
 
       if (!bookmarkId || !url) {
-        console.warn('[OG] invalid message, missing bookmarkId or url', body);
+        console.warn("[OG] invalid message, missing bookmarkId or url", body);
         message.ack();
         continue;
       }
 
       try {
         const userAgent =
-          'Mozilla/5.0 (compatible; SaveItOG/1.0; +https://github.com/save-it)';
-        const fetchOpts = { headers: { 'User-Agent': userAgent } };
+          "Mozilla/5.0 (compatible; SaveItOG/1.0; +https://github.com/save-it)";
+        const fetchOpts = { headers: { "User-Agent": userAgent } };
 
         let res = await fetch(url, fetchOpts);
         if (!res.ok) {
@@ -70,20 +70,21 @@ export default {
 
         const title = getOgTitle(html) ?? undefined;
         const cover_photo_url = getOgImage(html) ?? undefined;
+        const og_status = title && cover_photo_url ? "done" : "error";
 
         const updateRes = await fetch(
-          `${env.BACKEND_URL.replace(/\/$/, '')}/internal/bookmarks/og`,
+          `${env.BACKEND_URL.replace(/\/$/, "")}/internal/bookmarks/og`,
           {
-            method: 'POST',
+            method: "POST",
             headers: {
-              'Content-Type': 'application/json',
-              'x-internal-secret': env.INTERNAL_SECRET,
+              "Content-Type": "application/json",
+              "x-internal-secret": env.INTERNAL_SECRET,
             },
             body: JSON.stringify({
               id: bookmarkId,
               title,
               cover_photo_url,
-              og_status: 'done',
+              og_status,
             }),
           },
         );
@@ -97,24 +98,24 @@ export default {
 
         message.ack();
       } catch (err) {
-        console.error('[OG] failed', bookmarkId, url, err);
+        console.error("[OG] failed", bookmarkId, url, err);
         try {
           await fetch(
-            `${env.BACKEND_URL.replace(/\/$/, '')}/internal/bookmarks/og`,
+            `${env.BACKEND_URL.replace(/\/$/, "")}/internal/bookmarks/og`,
             {
-              method: 'POST',
+              method: "POST",
               headers: {
-                'Content-Type': 'application/json',
-                'x-internal-secret': env.INTERNAL_SECRET,
+                "Content-Type": "application/json",
+                "x-internal-secret": env.INTERNAL_SECRET,
               },
               body: JSON.stringify({
                 id: bookmarkId,
-                og_status: 'error',
+                og_status: "error",
               }),
             },
           );
         } catch (updateErr) {
-          console.error('[OG] failed to report error status', updateErr);
+          console.error("[OG] failed to report error status", updateErr);
         }
         message.retry();
       }
