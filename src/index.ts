@@ -33,9 +33,7 @@ function isMetaCrawlerUrl(url: string): boolean {
       host === "www.fb.com" ||
       host === "fb.watch" ||
       host === "instagram.com" ||
-      host === "www.instagram.com" ||
-      host === "threads.net" ||
-      host === "www.threads.net"
+      host === "www.instagram.com"
     );
   } catch {
     return false;
