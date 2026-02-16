@@ -50,12 +50,13 @@ export default {
         const fetchOpts = { headers: { "User-Agent": userAgent } };
 
         let res = await fetch(url, fetchOpts);
-        console.log("[OG] res", res);
+        console.log("[OG] fetch", res.status, res.url || url);
         if (!res.ok) {
           throw new Error(`fetch ${url} failed: ${res.status}`);
         }
         let html = await res.text();
-        console.log("[OG] html", html);
+        console.log("[OG] html length", html.length);
+        console.log("[OG] html (max 10k)", html.slice(0, 10_000));
 
         let canonical: string | null = null;
         try {
