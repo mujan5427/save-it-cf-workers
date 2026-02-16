@@ -10,6 +10,19 @@ export interface Env {
   INTERNAL_SECRET: string;
 }
 
+function isYouTubeUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return (
+      u.hostname === "youtube.com" ||
+      u.hostname === "www.youtube.com" ||
+      u.hostname === "youtu.be"
+    );
+  } catch {
+    return false;
+  }
+}
+
 export default {
   async fetch(
     _request: Request,
@@ -49,47 +62,67 @@ export default {
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
         const fetchOpts = { headers: { "User-Agent": userAgent } };
 
-        let res = await fetch(url, fetchOpts);
-        console.log("[OG] fetch", res.status, res.url || url);
-        if (!res.ok) {
-          throw new Error(`fetch ${url} failed: ${res.status}`);
-        }
-        let html = await res.text();
-        console.log("[OG] html length", html.length);
-        const metaTags = html.match(/<meta[^>]*>/gi) ?? [];
-        console.log("[OG] meta elements", metaTags);
+        let title: string | undefined;
+        let cover_photo_url: string | undefined;
 
-        let canonical: string | null = null;
-        try {
-          const raw = getCanonicalUrl(html);
-          const invalidHref =
-            !raw || /undefined|null/i.test(raw) || /\/login\//i.test(raw);
-          if (!invalidHref) {
-            const resolved = new URL(raw, url).href;
-            const resolvedInvalid = /\/undefined|\/null|\/login\//i.test(
-              resolved,
-            );
-            if (!resolvedInvalid) {
-              canonical = resolved;
+        if (isYouTubeUrl(url)) {
+          const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`;
+          console.log("[OG] YouTube, fetching oembed", oembedUrl);
+          const oembedRes = await fetch(oembedUrl, fetchOpts);
+          if (!oembedRes.ok) {
+            throw new Error(`YouTube oembed failed: ${oembedRes.status}`);
+          }
+          const oembed = (await oembedRes.json()) as {
+            title?: string;
+            thumbnail_url?: string;
+          };
+          title = oembed.title ?? undefined;
+          cover_photo_url = oembed.thumbnail_url ?? undefined;
+          console.log("[OG] oembed result", { title, cover_photo_url });
+        } else {
+          let res = await fetch(url, fetchOpts);
+          console.log("[OG] fetch", res.status, res.url || url);
+          if (!res.ok) {
+            throw new Error(`fetch ${url} failed: ${res.status}`);
+          }
+          let html = await res.text();
+          console.log("[OG] html length", html.length);
+          const metaTags = html.match(/<meta[^>]*>/gi) ?? [];
+          console.log("[OG] meta elements", metaTags);
+
+          let canonical: string | null = null;
+          try {
+            const raw = getCanonicalUrl(html);
+            const invalidHref =
+              !raw || /undefined|null/i.test(raw) || /\/login\//i.test(raw);
+            if (!invalidHref) {
+              const resolved = new URL(raw, url).href;
+              const resolvedInvalid = /\/undefined|\/null|\/login\//i.test(
+                resolved,
+              );
+              if (!resolvedInvalid) {
+                canonical = resolved;
+              }
+            }
+            console.log("[OG] valid canonical", canonical);
+          } catch {
+            /* invalid canonical, skip */
+            console.warn("[OG] invalid canonical", canonical);
+          }
+          if (canonical && canonical !== url) {
+            console.log("[OG] canonical differs, fetching", canonical);
+            const canonRes = await fetch(canonical, fetchOpts);
+            if (canonRes.ok) {
+              html = await canonRes.text();
+            } else {
+              console.warn("[OG] canonical fetch failed", canonRes.status);
             }
           }
-          console.log("[OG] valid canonical", canonical);
-        } catch {
-          /* invalid canonical, skip */
-          console.warn("[OG] invalid canonical", canonical);
-        }
-        if (canonical && canonical !== url) {
-          console.log("[OG] canonical differs, fetching", canonical);
-          const canonRes = await fetch(canonical, fetchOpts);
-          if (canonRes.ok) {
-            html = await canonRes.text();
-          } else {
-            console.warn("[OG] canonical fetch failed", canonRes.status);
-          }
+
+          title = getOgTitle(html) ?? undefined;
+          cover_photo_url = getOgImage(html) ?? undefined;
         }
 
-        const title = getOgTitle(html) ?? undefined;
-        const cover_photo_url = getOgImage(html) ?? undefined;
         const og_status = title && cover_photo_url ? "done" : "error";
         console.log("[OG] result", bookmarkId, {
           title,
