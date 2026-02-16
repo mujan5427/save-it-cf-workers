@@ -23,6 +23,21 @@ function isYouTubeUrl(url: string): boolean {
   }
 }
 
+function isFacebookUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return (
+      host === "facebook.com" ||
+      host === "www.facebook.com" ||
+      host === "fb.com" ||
+      host === "www.fb.com" ||
+      host === "fb.watch"
+    );
+  } catch {
+    return false;
+  }
+}
+
 function isMetaCrawlerUrl(url: string): boolean {
   try {
     const host = new URL(url).hostname.toLowerCase();
@@ -107,6 +122,22 @@ export default {
           console.log("[OG] fetch", res.status, res.url || url);
           if (!res.ok) {
             throw new Error(`fetch ${url} failed: ${res.status}`);
+          }
+          if (isFacebookUrl(url) && res.url) {
+            try {
+              const finalUrl = new URL(res.url);
+              const nextVal = finalUrl.searchParams.get("next");
+              if (nextVal) {
+                const nextUrl = decodeURIComponent(nextVal);
+                console.log("[OG] Facebook next redirect, fetching", nextUrl);
+                const nextRes = await fetch(nextUrl, fetchOpts);
+                if (nextRes.ok) {
+                  res = nextRes;
+                }
+              }
+            } catch {
+              /* ignore next redirect parse/fetch errors */
+            }
           }
           let html = await res.text();
           console.log("[OG] html length", html.length);
