@@ -10,6 +10,15 @@ export interface Env {
   INTERNAL_SECRET: string;
 }
 
+function isGoogleUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host.includes("google.");
+  } catch {
+    return false;
+  }
+}
+
 function isYouTubeUrl(url: string): boolean {
   try {
     const u = new URL(url);
@@ -94,6 +103,42 @@ export default {
 
       console.log("[OG] processing", bookmarkId, url);
       try {
+        if (isFacebookUrl(url) || isGoogleUrl(url)) {
+          console.log("[OG] delegating to /crawler/meta", bookmarkId, url);
+          const crawlerRes = await fetch(
+            `${env.BACKEND_URL.replace(/\/$/, "")}/crawler/meta`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "x-internal-secret": env.INTERNAL_SECRET,
+              },
+              body: JSON.stringify({
+                id: bookmarkId,
+                url,
+              }),
+            },
+          );
+          if (!crawlerRes.ok) {
+            const errText = await crawlerRes.text();
+            console.error(
+              "[OG] /crawler/meta failed",
+              bookmarkId,
+              crawlerRes.status,
+              errText.slice(0, 200),
+            );
+            throw new Error(
+              `POST /crawler/meta failed: ${crawlerRes.status} ${errText.slice(
+                0,
+                200,
+              )}`,
+            );
+          }
+          console.log("[OG] /crawler/meta done", bookmarkId);
+          message.ack();
+          continue;
+        }
+
         const userAgent = isMetaCrawlerUrl(url)
           ? "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)"
           : "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36";
