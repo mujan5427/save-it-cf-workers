@@ -13,7 +13,7 @@ export interface Env {
 function isGoogleUrl(url: string): boolean {
   try {
     const host = new URL(url).hostname.toLowerCase();
-    return host.includes("google.");
+    return host.includes("google.") || host.endsWith("goo.gl");
   } catch {
     return false;
   }
