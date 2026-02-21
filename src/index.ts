@@ -1,10 +1,3 @@
-import {
-  getCanonicalUrl,
-  getOgDescription,
-  getOgImage,
-  getOgTitle,
-} from "./og";
-
 export interface QueueMessageBody {
   urlId: string;
   url: string;
@@ -15,13 +8,16 @@ export interface Env {
   INTERNAL_SECRET: string;
 }
 
-function isGoogleUrl(url: string): boolean {
-  try {
-    const host = new URL(url).hostname.toLowerCase();
-    return host.includes("google.") || host.endsWith("goo.gl");
-  } catch {
-    return false;
-  }
+const MICROLINK_API = "https://api.microlink.io";
+
+interface MicrolinkResponse {
+  status: string;
+  data?: {
+    title?: string;
+    description?: string;
+    image?: { url?: string };
+    url?: string;
+  };
 }
 
 function isYouTubeUrl(url: string): boolean {
@@ -37,40 +33,42 @@ function isYouTubeUrl(url: string): boolean {
   }
 }
 
-function isFacebookUrl(url: string): boolean {
+/** YouTube canonical_url：僅保留 query 的 v 參數，其餘刪除 */
+function youtubeCanonicalUrl(url: string): string {
   try {
-    const host = new URL(url).hostname.toLowerCase();
-    return (
-      host === "facebook.com" ||
-      host === "www.facebook.com" ||
-      host === "fb.com" ||
-      host === "www.fb.com" ||
-      host === "fb.watch"
-    );
+    const u = new URL(url);
+    const v = u.searchParams.get("v");
+    if (v !== null && v !== "") {
+      u.search = "";
+      u.searchParams.set("v", v);
+      return u.toString();
+    }
+    return u.origin + u.pathname;
   } catch {
-    return false;
+    return url;
   }
 }
 
-function isMetaCrawlerUrl(url: string): boolean {
-  try {
-    const host = new URL(url).hostname.toLowerCase();
-    return (
-      host === "facebook.com" ||
-      host === "www.facebook.com" ||
-      host === "fb.com" ||
-      host === "www.fb.com" ||
-      host === "fb.watch" ||
-      host === "instagram.com" ||
-      host === "www.instagram.com" ||
-      host === "threads.net" ||
-      host === "www.threads.net" ||
-      host === "threads.com" ||
-      host === "www.threads.com"
-    );
-  } catch {
-    return false;
-  }
+function postOg(
+  env: Env,
+  payload: {
+    id: string;
+    canonical_url?: string;
+    title?: string;
+    description?: string;
+    cover_photo_url?: string;
+    og_status: string;
+  },
+): Promise<Response> {
+  const base = env.BACKEND_URL.replace(/\/$/, "");
+  return fetch(`${base}/internal/urls/og`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-internal-secret": env.INTERNAL_SECRET,
+    },
+    body: JSON.stringify(payload),
+  });
 }
 
 export default {
@@ -108,7 +106,6 @@ export default {
 
       console.log("[OG] processing", urlId, url);
       try {
-        // 認領：僅當 backend 將 og_status 從 pending 改為 processing 時才繼續，避免多 worker 重複處理同一筆
         const claimRes = await fetch(
           `${env.BACKEND_URL.replace(/\/$/, "")}/internal/urls/og/claim`,
           {
@@ -122,72 +119,35 @@ export default {
         );
         if (!claimRes.ok) {
           const errText = await claimRes.text();
-          console.error("[OG] claim failed", urlId, claimRes.status, errText.slice(0, 200));
-          throw new Error(`POST /internal/urls/og/claim failed: ${claimRes.status}`);
+          console.error(
+            "[OG] claim failed",
+            urlId,
+            claimRes.status,
+            errText.slice(0, 200),
+          );
+          throw new Error(
+            `POST /internal/urls/og/claim failed: ${claimRes.status}`,
+          );
         }
         const claimJson = (await claimRes.json()) as { claimed?: boolean };
         if (!claimJson.claimed) {
-          console.log("[OG] not claimed, skip (already processing or done)", urlId);
-          message.ack();
-          continue;
-        }
-
-        if (isFacebookUrl(url) || isGoogleUrl(url)) {
-          console.log("[OG] delegating to /crawler/meta", urlId, url);
-          const crawlerRes = await fetch(
-            `${env.BACKEND_URL.replace(/\/$/, "")}/crawler/meta`,
-            {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                "x-internal-secret": env.INTERNAL_SECRET,
-              },
-              body: JSON.stringify({
-                id: urlId,
-                url,
-              }),
-            },
+          console.log(
+            "[OG] not claimed, skip (already processing or done)",
+            urlId,
           );
-          if (!crawlerRes.ok) {
-            const errText = await crawlerRes.text();
-            console.error(
-              "[OG] /crawler/meta failed",
-              urlId,
-              crawlerRes.status,
-              errText.slice(0, 200),
-            );
-            throw new Error(
-              `POST /crawler/meta failed: ${crawlerRes.status} ${errText.slice(
-                0,
-                200,
-              )}`,
-            );
-          }
-          console.log("[OG] /crawler/meta done", urlId);
           message.ack();
           continue;
         }
-
-        const userAgent = isMetaCrawlerUrl(url)
-          ? "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)"
-          : "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36";
-        console.log("[OG] userAgent", userAgent);
-        const fetchOpts = {
-          headers: {
-            "User-Agent": userAgent,
-            "accept-language": "zh-TW,zh;q=0.9",
-            accept: "text/html",
-          },
-        };
 
         let title: string | undefined;
+        let description: string | undefined;
         let cover_photo_url: string | undefined;
-        let html: string | undefined;
+        let canonical_url: string | undefined;
 
         if (isYouTubeUrl(url)) {
           const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`;
           console.log("[OG] YouTube, fetching oembed", oembedUrl);
-          const oembedRes = await fetch(oembedUrl, fetchOpts);
+          const oembedRes = await fetch(oembedUrl);
           if (!oembedRes.ok) {
             throw new Error(`YouTube oembed failed: ${oembedRes.status}`);
           }
@@ -197,87 +157,40 @@ export default {
           };
           title = oembed.title ?? undefined;
           cover_photo_url = oembed.thumbnail_url ?? undefined;
+          canonical_url = youtubeCanonicalUrl(url);
           console.log("[OG] oembed result", { title, cover_photo_url });
         } else {
-          let res = await fetch(url, fetchOpts);
-          console.log("[OG] fetch", res.status, res.url || url);
-          if (!res.ok) {
-            throw new Error(`fetch ${url} failed: ${res.status}`);
+          const microlinkUrl = `${MICROLINK_API}?url=${encodeURIComponent(url)}`;
+          console.log("[OG] Microlink", microlinkUrl);
+          const mqlRes = await fetch(microlinkUrl);
+          if (mqlRes.status === 429) {
+            console.warn("[OG] Microlink rate limit (429), ack without retry", urlId);
+            await postOg(env, { id: urlId, og_status: "error" });
+            message.ack();
+            continue;
           }
-          if (isFacebookUrl(url) && res.url) {
-            try {
-              const finalUrl = new URL(res.url);
-              const nextVal = finalUrl.searchParams.get("next");
-              if (nextVal) {
-                const nextUrl = decodeURIComponent(nextVal);
-                console.log("[OG] Facebook next redirect, fetching", nextUrl);
-                const nextRes = await fetch(nextUrl, fetchOpts);
-                if (nextRes.ok) {
-                  res = nextRes;
-                  console.log("[OG] Facebook next redirect fetched", nextUrl);
-                }
-              }
-            } catch {
-              /* ignore next redirect parse/fetch errors */
-              console.warn(
-                "[OG] Facebook next redirect parse/fetch errors",
-                res.url,
-              );
-            }
+          if (!mqlRes.ok) {
+            throw new Error(`Microlink API failed: ${mqlRes.status}`);
           }
-          html = await res.text();
-          console.log("[OG] html length", html.length);
-          const metaTags = html.match(/<meta[^>]*>/gi) ?? [];
-          console.log("[OG] meta elements", metaTags);
-
-          let canonical: string | null = null;
-          try {
-            const raw = getCanonicalUrl(html);
-            const invalidHref =
-              !raw || /undefined|null/i.test(raw) || /\/login\//i.test(raw);
-            if (!invalidHref) {
-              const resolved = new URL(raw, url).href;
-              const resolvedInvalid = /\/undefined|\/null|\/login\//i.test(
-                resolved,
-              );
-              if (!resolvedInvalid) {
-                canonical = resolved;
-              }
-            }
-            console.log("[OG] valid canonical", canonical);
-          } catch {
-            /* invalid canonical, skip */
-            console.warn("[OG] invalid canonical", canonical);
+          const mql = (await mqlRes.json()) as MicrolinkResponse;
+          if (mql.status !== "success" || !mql.data) {
+            console.warn("[OG] Microlink status or data missing", mql.status, urlId);
+            title = undefined;
+            description = undefined;
+            cover_photo_url = undefined;
+            canonical_url = mql.data?.url ?? undefined;
+          } else {
+            title = mql.data.title ?? undefined;
+            description = mql.data.description ?? undefined;
+            cover_photo_url = mql.data.image?.url ?? undefined;
+            canonical_url = mql.data.url ?? undefined;
           }
-          if (canonical && canonical !== url) {
-            console.log("[OG] canonical differs, fetching", canonical);
-            const canonRes = await fetch(canonical, fetchOpts);
-            if (canonRes.ok) {
-              html = await canonRes.text();
-            } else {
-              console.warn("[OG] canonical fetch failed", canonRes.status);
-            }
-          }
-
-          title = getOgTitle(html) ?? undefined;
-          cover_photo_url = getOgImage(html) ?? undefined;
-        }
-
-        let description: string | undefined;
-        if (html !== undefined) {
-          const desc = getOgDescription(html);
-          if (desc) description = desc;
-        }
-        let canonical_url: string | undefined;
-        if (typeof html === "string") {
-          const canon = getCanonicalUrl(html);
-          if (canon) {
-            try {
-              canonical_url = new URL(canon, url).href;
-            } catch {
-              /* ignore */
-            }
-          }
+          console.log("[OG] Microlink result", {
+            title,
+            description,
+            cover_photo_url,
+            canonical_url,
+          });
         }
 
         const og_status = title && cover_photo_url ? "done" : "error";
@@ -288,24 +201,14 @@ export default {
           og_status,
         });
 
-        const updateRes = await fetch(
-          `${env.BACKEND_URL.replace(/\/$/, "")}/internal/urls/og`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-internal-secret": env.INTERNAL_SECRET,
-            },
-            body: JSON.stringify({
-              id: urlId,
-              canonical_url,
-              title,
-              description,
-              cover_photo_url,
-              og_status,
-            }),
-          },
-        );
+        const updateRes = await postOg(env, {
+          id: urlId,
+          canonical_url,
+          title,
+          description,
+          cover_photo_url,
+          og_status,
+        });
 
         if (!updateRes.ok) {
           if (updateRes.status === 409) {
@@ -330,20 +233,7 @@ export default {
       } catch (err) {
         console.error("[OG] failed", urlId, url, err);
         try {
-          await fetch(
-            `${env.BACKEND_URL.replace(/\/$/, "")}/internal/urls/og`,
-            {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                "x-internal-secret": env.INTERNAL_SECRET,
-              },
-              body: JSON.stringify({
-                id: urlId,
-                og_status: "error",
-              }),
-            },
-          );
+          await postOg(env, { id: urlId, og_status: "error" });
         } catch (updateErr) {
           console.error("[OG] failed to report error status", updateErr);
         }
