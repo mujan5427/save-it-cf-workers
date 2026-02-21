@@ -1,3 +1,5 @@
+import mql from "@microlink/mql/lightweight";
+
 export interface QueueMessageBody {
   urlId: string;
   url: string;
@@ -6,18 +8,6 @@ export interface QueueMessageBody {
 export interface Env {
   BACKEND_URL: string;
   INTERNAL_SECRET: string;
-}
-
-const MICROLINK_API = "https://api.microlink.io";
-
-interface MicrolinkResponse {
-  status: string;
-  data?: {
-    title?: string;
-    description?: string;
-    image?: { url?: string };
-    url?: string;
-  };
 }
 
 function isYouTubeUrl(url: string): boolean {
@@ -160,37 +150,44 @@ export default {
           canonical_url = youtubeCanonicalUrl(url);
           console.log("[OG] oembed result", { title, cover_photo_url });
         } else {
-          const microlinkUrl = `${MICROLINK_API}?url=${encodeURIComponent(url)}`;
-          console.log("[OG] Microlink", microlinkUrl);
-          const mqlRes = await fetch(microlinkUrl);
-          if (mqlRes.status === 429) {
-            console.warn("[OG] Microlink rate limit (429), ack without retry", urlId);
-            await postOg(env, { id: urlId, og_status: "error" });
-            message.ack();
-            continue;
+          console.log("[OG] Microlink", url);
+          try {
+            const result = await mql(url);
+            const { status, data } = result;
+            if (status !== "success" || !data) {
+              console.warn("[OG] Microlink status or data missing", status, urlId);
+              title = undefined;
+              description = undefined;
+              cover_photo_url = undefined;
+              canonical_url = data?.url ?? undefined;
+            } else {
+              title = data.title ?? undefined;
+              description = data.description ?? undefined;
+              cover_photo_url =
+                (data as { image?: { url?: string } }).image?.url ?? undefined;
+              canonical_url = data.url ?? undefined;
+            }
+            console.log("[OG] Microlink result", {
+              title,
+              description,
+              cover_photo_url,
+              canonical_url,
+            });
+          } catch (mqlErr: unknown) {
+            const statusCode =
+              (mqlErr as { statusCode?: number })?.statusCode ??
+              (mqlErr as { response?: { statusCode?: number } })?.response?.statusCode;
+            if (statusCode === 429) {
+              console.warn(
+                "[OG] Microlink rate limit (429), ack without retry",
+                urlId,
+              );
+              await postOg(env, { id: urlId, og_status: "error" });
+              message.ack();
+              continue;
+            }
+            throw mqlErr;
           }
-          if (!mqlRes.ok) {
-            throw new Error(`Microlink API failed: ${mqlRes.status}`);
-          }
-          const mql = (await mqlRes.json()) as MicrolinkResponse;
-          if (mql.status !== "success" || !mql.data) {
-            console.warn("[OG] Microlink status or data missing", mql.status, urlId);
-            title = undefined;
-            description = undefined;
-            cover_photo_url = undefined;
-            canonical_url = mql.data?.url ?? undefined;
-          } else {
-            title = mql.data.title ?? undefined;
-            description = mql.data.description ?? undefined;
-            cover_photo_url = mql.data.image?.url ?? undefined;
-            canonical_url = mql.data.url ?? undefined;
-          }
-          console.log("[OG] Microlink result", {
-            title,
-            description,
-            cover_photo_url,
-            canonical_url,
-          });
         }
 
         const og_status = title && cover_photo_url ? "done" : "error";
