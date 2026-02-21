@@ -1,4 +1,4 @@
-import mql from "@microlink/mql/lightweight";
+import mql from "@microlink/mql";
 
 export interface QueueMessageBody {
   urlId: string;
@@ -155,7 +155,11 @@ export default {
             const result = await mql(url);
             const { status, data } = result;
             if (status !== "success" || !data) {
-              console.warn("[OG] Microlink status or data missing", status, urlId);
+              console.warn(
+                "[OG] Microlink status or data missing",
+                status,
+                urlId,
+              );
               title = undefined;
               description = undefined;
               cover_photo_url = undefined;
@@ -176,7 +180,8 @@ export default {
           } catch (mqlErr: unknown) {
             const statusCode =
               (mqlErr as { statusCode?: number })?.statusCode ??
-              (mqlErr as { response?: { statusCode?: number } })?.response?.statusCode;
+              (mqlErr as { response?: { statusCode?: number } })?.response
+                ?.statusCode;
             if (statusCode === 429) {
               console.warn(
                 "[OG] Microlink rate limit (429), ack without retry",
