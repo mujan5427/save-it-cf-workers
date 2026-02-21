@@ -1,7 +1,12 @@
-import { getCanonicalUrl, getOgImage, getOgTitle } from "./og";
+import {
+  getCanonicalUrl,
+  getOgDescription,
+  getOgImage,
+  getOgTitle,
+} from "./og";
 
 export interface QueueMessageBody {
-  bookmarkId: string;
+  urlId: string;
   url: string;
 }
 
@@ -93,18 +98,18 @@ export default {
   ): Promise<void> {
     for (const message of batch.messages) {
       const body = message.body as QueueMessageBody;
-      const { bookmarkId, url } = body;
+      const { urlId, url } = body;
 
-      if (!bookmarkId || !url) {
-        console.warn("[OG] invalid message, missing bookmarkId or url", body);
+      if (!urlId || !url) {
+        console.warn("[OG] invalid message, missing urlId or url", body);
         message.ack();
         continue;
       }
 
-      console.log("[OG] processing", bookmarkId, url);
+      console.log("[OG] processing", urlId, url);
       try {
         if (isFacebookUrl(url) || isGoogleUrl(url)) {
-          console.log("[OG] delegating to /crawler/meta", bookmarkId, url);
+          console.log("[OG] delegating to /crawler/meta", urlId, url);
           const crawlerRes = await fetch(
             `${env.BACKEND_URL.replace(/\/$/, "")}/crawler/meta`,
             {
@@ -114,7 +119,7 @@ export default {
                 "x-internal-secret": env.INTERNAL_SECRET,
               },
               body: JSON.stringify({
-                id: bookmarkId,
+                id: urlId,
                 url,
               }),
             },
@@ -123,7 +128,7 @@ export default {
             const errText = await crawlerRes.text();
             console.error(
               "[OG] /crawler/meta failed",
-              bookmarkId,
+              urlId,
               crawlerRes.status,
               errText.slice(0, 200),
             );
@@ -134,7 +139,7 @@ export default {
               )}`,
             );
           }
-          console.log("[OG] /crawler/meta done", bookmarkId);
+          console.log("[OG] /crawler/meta done", urlId);
           message.ack();
           continue;
         }
@@ -153,6 +158,7 @@ export default {
 
         let title: string | undefined;
         let cover_photo_url: string | undefined;
+        let html: string | undefined;
 
         if (isYouTubeUrl(url)) {
           const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`;
@@ -195,7 +201,7 @@ export default {
               );
             }
           }
-          let html = await res.text();
+          html = await res.text();
           console.log("[OG] html length", html.length);
           const metaTags = html.match(/<meta[^>]*>/gi) ?? [];
           console.log("[OG] meta elements", metaTags);
@@ -233,15 +239,33 @@ export default {
           cover_photo_url = getOgImage(html) ?? undefined;
         }
 
+        let description: string | undefined;
+        if (html !== undefined) {
+          const desc = getOgDescription(html);
+          if (desc) description = desc;
+        }
+        let canonical_url: string | undefined;
+        if (typeof html === "string") {
+          const canon = getCanonicalUrl(html);
+          if (canon) {
+            try {
+              canonical_url = new URL(canon, url).href;
+            } catch {
+              /* ignore */
+            }
+          }
+        }
+
         const og_status = title && cover_photo_url ? "done" : "error";
-        console.log("[OG] result", bookmarkId, {
+        console.log("[OG] result", urlId, {
           title,
+          description,
           cover_photo_url,
           og_status,
         });
 
         const updateRes = await fetch(
-          `${env.BACKEND_URL.replace(/\/$/, "")}/internal/bookmarks/og`,
+          `${env.BACKEND_URL.replace(/\/$/, "")}/internal/urls/og`,
           {
             method: "POST",
             headers: {
@@ -249,8 +273,10 @@ export default {
               "x-internal-secret": env.INTERNAL_SECRET,
             },
             body: JSON.stringify({
-              id: bookmarkId,
+              id: urlId,
+              canonical_url,
               title,
+              description,
               cover_photo_url,
               og_status,
             }),
@@ -261,22 +287,22 @@ export default {
           const errText = await updateRes.text();
           console.error(
             "[OG] backend update failed",
-            bookmarkId,
+            urlId,
             updateRes.status,
             errText.slice(0, 200),
           );
           throw new Error(
-            `POST /internal/bookmarks/og failed: ${updateRes.status} ${errText.slice(0, 200)}`,
+            `POST /internal/urls/og failed: ${updateRes.status} ${errText.slice(0, 200)}`,
           );
         }
 
-        console.log("[OG] done", bookmarkId);
+        console.log("[OG] done", urlId);
         message.ack();
       } catch (err) {
-        console.error("[OG] failed", bookmarkId, url, err);
+        console.error("[OG] failed", urlId, url, err);
         try {
           await fetch(
-            `${env.BACKEND_URL.replace(/\/$/, "")}/internal/bookmarks/og`,
+            `${env.BACKEND_URL.replace(/\/$/, "")}/internal/urls/og`,
             {
               method: "POST",
               headers: {
@@ -284,7 +310,7 @@ export default {
                 "x-internal-secret": env.INTERNAL_SECRET,
               },
               body: JSON.stringify({
-                id: bookmarkId,
+                id: urlId,
                 og_status: "error",
               }),
             },
