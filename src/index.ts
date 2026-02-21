@@ -108,6 +108,30 @@ export default {
 
       console.log("[OG] processing", urlId, url);
       try {
+        // 認領：僅當 backend 將 og_status 從 pending 改為 processing 時才繼續，避免多 worker 重複處理同一筆
+        const claimRes = await fetch(
+          `${env.BACKEND_URL.replace(/\/$/, "")}/internal/urls/og/claim`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-internal-secret": env.INTERNAL_SECRET,
+            },
+            body: JSON.stringify({ id: urlId }),
+          },
+        );
+        if (!claimRes.ok) {
+          const errText = await claimRes.text();
+          console.error("[OG] claim failed", urlId, claimRes.status, errText.slice(0, 200));
+          throw new Error(`POST /internal/urls/og/claim failed: ${claimRes.status}`);
+        }
+        const claimJson = (await claimRes.json()) as { claimed?: boolean };
+        if (!claimJson.claimed) {
+          console.log("[OG] not claimed, skip (already processing or done)", urlId);
+          message.ack();
+          continue;
+        }
+
         if (isFacebookUrl(url) || isGoogleUrl(url)) {
           console.log("[OG] delegating to /crawler/meta", urlId, url);
           const crawlerRes = await fetch(
@@ -284,6 +308,11 @@ export default {
         );
 
         if (!updateRes.ok) {
+          if (updateRes.status === 409) {
+            console.log("[OG] url already processed (409), ack", urlId);
+            message.ack();
+            continue;
+          }
           const errText = await updateRes.text();
           console.error(
             "[OG] backend update failed",
