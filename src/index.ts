@@ -12,11 +12,14 @@ export interface Env {
 
 interface MicrolinkResponse {
   status: string;
+  statusCode?: number;
   data?: {
+    lang?: string;
     title?: string;
     description?: string;
-    image?: { url?: string };
     url?: string;
+    publisher?: string;
+    image?: { url?: string };
   };
 }
 
@@ -82,6 +85,7 @@ function postOg(
     title?: string;
     description?: string;
     cover_photo_url?: string;
+    publisher?: string;
     og_status: string;
   },
 ): Promise<Response> {
@@ -177,6 +181,7 @@ export default {
         let description: string | undefined;
         let cover_photo_url: string | undefined;
         let canonical_url: string | undefined;
+        let publisher: string | undefined;
 
         if (isYouTubeUrl(url)) {
           const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`;
@@ -192,7 +197,8 @@ export default {
           title = oembed.title ?? undefined;
           cover_photo_url = oembed.thumbnail_url ?? undefined;
           canonical_url = youtubeCanonicalUrl(url);
-          console.log("[OG] oembed result", { title, cover_photo_url });
+          publisher = "youtube";
+          console.log("[OG] oembed result", { title, cover_photo_url, publisher });
         } else {
           // const microlinkUrl = `https://api.microlink.io?url=${encodeURIComponent(url)}`;
           const base = env.BACKEND_URL.replace(/\/$/, "");
@@ -226,17 +232,20 @@ export default {
             description = undefined;
             cover_photo_url = undefined;
             canonical_url = mql.data?.url ?? undefined;
+            publisher = undefined;
           } else {
             title = mql.data.title ?? undefined;
             description = mql.data.description ?? undefined;
             cover_photo_url = mql.data.image?.url ?? undefined;
             canonical_url = mql.data.url ?? undefined;
+            publisher = mql.data.publisher ?? undefined;
           }
           console.log("[OG] Scraper result", {
             title,
             description,
             cover_photo_url,
             canonical_url,
+            publisher,
           });
         }
 
@@ -253,6 +262,7 @@ export default {
           title,
           description,
           cover_photo_url,
+          publisher,
           og_status,
         });
 
@@ -262,6 +272,7 @@ export default {
           title,
           description,
           cover_photo_url,
+          publisher,
           og_status,
         });
 
