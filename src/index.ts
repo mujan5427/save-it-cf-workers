@@ -1,5 +1,3 @@
-import { decodeHTML } from "entities";
-
 export interface QueueMessageBody {
   urlId: string;
   url: string;
@@ -48,16 +46,6 @@ function isGoogleMapsUrl(url: string): boolean {
     );
   } catch {
     return false;
-  }
-}
-
-/** Decode HTML entities in a string; return undefined if input is undefined. */
-function decodeHtmlEntities(s: string | undefined): string | undefined {
-  if (s == null || s === "") return undefined;
-  try {
-    return decodeHTML(s);
-  } catch {
-    return s;
   }
 }
 
@@ -268,10 +256,6 @@ export default {
             console.log("[OG] Google Maps title from q", title);
           }
         }
-
-        title = decodeHtmlEntities(title);
-        description = decodeHtmlEntities(description);
-        cover_photo_url = decodeHtmlEntities(cover_photo_url);
 
         const og_status = title && cover_photo_url ? "done" : "error";
         console.log("[OG] result", urlId, {
