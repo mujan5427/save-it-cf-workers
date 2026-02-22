@@ -196,14 +196,16 @@ export default {
         } else {
           // const microlinkUrl = `https://api.microlink.io?url=${encodeURIComponent(url)}`;
           const base = env.BACKEND_URL.replace(/\/$/, "");
-          const microlinkUrl = `${base}/internal/microlink?url=${encodeURIComponent(url)}`;
-          console.log("[OG] Microlink", microlinkUrl);
+          // const microlinkUrl = `${base}/internal/microlink?url=${encodeURIComponent(url)}`;
+          const microlinkUrl = `${base}/internal/scrape?url=${encodeURIComponent(url)}`;
+
+          console.log("[OG] Scraper", microlinkUrl);
           const mqlRes = await fetch(microlinkUrl, {
             headers: { "x-internal-secret": env.INTERNAL_SECRET },
           });
           if (mqlRes.status === 429) {
             console.warn(
-              "[OG] Microlink rate limit (429), ack without retry",
+              "[OG] Scraper rate limit (429), ack without retry",
               urlId,
             );
             await postOg(env, { id: urlId, og_status: "error" });
@@ -216,7 +218,7 @@ export default {
           const mql = (await mqlRes.json()) as MicrolinkResponse;
           if (mql.status !== "success" || !mql.data) {
             console.warn(
-              "[OG] Microlink status or data missing",
+              "[OG] Scraper status or data missing",
               mql.status,
               urlId,
             );
@@ -230,7 +232,7 @@ export default {
             cover_photo_url = mql.data.image?.url ?? undefined;
             canonical_url = mql.data.url ?? undefined;
           }
-          console.log("[OG] Microlink result", {
+          console.log("[OG] Scraper result", {
             title,
             description,
             cover_photo_url,
