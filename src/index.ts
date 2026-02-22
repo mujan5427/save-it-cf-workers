@@ -125,6 +125,15 @@ export default {
             claimRes.status,
             errText.slice(0, 200),
           );
+          if (claimRes.status >= 500) {
+            try {
+              await postOg(env, { id: urlId, og_status: "error" });
+            } catch (e) {
+              console.error("[OG] failed to report error after claim 5xx", e);
+            }
+            message.ack();
+            continue;
+          }
           throw new Error(
             `POST /internal/urls/og/claim failed: ${claimRes.status}`,
           );
