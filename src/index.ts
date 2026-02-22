@@ -33,6 +33,31 @@ function isYouTubeUrl(url: string): boolean {
   }
 }
 
+function isGoogleMapsUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    const h = u.hostname.toLowerCase();
+    return (
+      h === "maps.app.goo.gl" ||
+      (h.endsWith("google.com") && u.pathname.startsWith("/maps"))
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** 從 canonical_url 的 query string 取 key "q"，URL decode 後作為 title（用於 Google Maps）。 */
+function titleFromCanonicalQueryQ(canonicalUrl: string): string | undefined {
+  try {
+    const u = new URL(canonicalUrl);
+    const q = u.searchParams.get("q");
+    if (q == null || q === "") return undefined;
+    return decodeURIComponent(q);
+  } catch {
+    return undefined;
+  }
+}
+
 /** YouTube canonical_url：僅保留 query 的 v 參數，其餘刪除 */
 function youtubeCanonicalUrl(url: string): string {
   try {
@@ -211,6 +236,14 @@ export default {
             cover_photo_url,
             canonical_url,
           });
+        }
+
+        if (isGoogleMapsUrl(url) && canonical_url) {
+          const qTitle = titleFromCanonicalQueryQ(canonical_url);
+          if (qTitle) {
+            title = qTitle;
+            console.log("[OG] Google Maps title from q", title);
+          }
         }
 
         const og_status = title && cover_photo_url ? "done" : "error";
