@@ -3,6 +3,8 @@ export interface QueueMessageBody {
   url: string;
 }
 
+import { decodeHTML } from "entities";
+
 export interface Env {
   BACKEND_URL: string;
   INTERNAL_SECRET: string;
@@ -117,7 +119,8 @@ async function getR2KeyFromDownloadImage(
   imageUrl: string,
 ): Promise<string | undefined> {
   const base = env.BACKEND_URL.replace(/\/$/, "");
-  const url = `${base}/internal/download-image?url=${encodeURIComponent(imageUrl)}`;
+  const decodedUrl = decodeHTML(imageUrl);
+  const url = `${base}/internal/download-image?url=${encodeURIComponent(decodedUrl)}`;
   const res = await fetch(url, {
     headers: { "x-internal-secret": env.INTERNAL_SECRET },
   });
