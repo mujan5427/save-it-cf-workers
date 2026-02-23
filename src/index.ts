@@ -49,6 +49,16 @@ function isGoogleMapsUrl(url: string): boolean {
   }
 }
 
+function isThreadsUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    const h = u.hostname.toLowerCase();
+    return h === "threads.net" || h === "www.threads.com";
+  } catch {
+    return false;
+  }
+}
+
 /** 從 canonical_url 的 query string 取 key "q"，URL decode 後作為 title（用於 Google Maps）。 */
 function titleFromCanonicalQueryQ(canonicalUrl: string): string | undefined {
   try {
@@ -85,6 +95,7 @@ function postOg(
     title?: string;
     description?: string;
     cover_photo_url?: string;
+    thumbnail_url?: string;
     publisher?: string;
     og_status: string;
   },
@@ -98,6 +109,28 @@ function postOg(
     },
     body: JSON.stringify(payload),
   });
+}
+
+/** GET /internal/download-image?url=... → { key: string }. Returns key or undefined on failure. */
+async function getR2KeyFromDownloadImage(
+  env: Env,
+  imageUrl: string,
+): Promise<string | undefined> {
+  const base = env.BACKEND_URL.replace(/\/$/, "");
+  const url = `${base}/internal/download-image?url=${encodeURIComponent(imageUrl)}`;
+  const res = await fetch(url, {
+    headers: { "x-internal-secret": env.INTERNAL_SECRET },
+  });
+  if (!res.ok) {
+    console.warn(
+      "[OG] download-image failed",
+      res.status,
+      await res.text().then((t) => t.slice(0, 200)),
+    );
+    return undefined;
+  }
+  const json = (await res.json()) as { key?: string };
+  return json.key ?? undefined;
 }
 
 export default {
@@ -198,7 +231,11 @@ export default {
           cover_photo_url = oembed.thumbnail_url ?? undefined;
           canonical_url = youtubeCanonicalUrl(url);
           publisher = "youtube";
-          console.log("[OG] oembed result", { title, cover_photo_url, publisher });
+          console.log("[OG] oembed result", {
+            title,
+            cover_photo_url,
+            publisher,
+          });
         } else {
           // const microlinkUrl = `https://api.microlink.io?url=${encodeURIComponent(url)}`;
           const base = env.BACKEND_URL.replace(/\/$/, "");
@@ -257,11 +294,31 @@ export default {
           }
         }
 
-        const og_status = title && cover_photo_url ? "done" : "error";
+        let thumbnail_url: string | undefined;
+        if (isThreadsUrl(url) && cover_photo_url) {
+          console.log(
+            "[OG] Threads URL, downloading cover image to R2",
+            cover_photo_url,
+          );
+          const key = await getR2KeyFromDownloadImage(env, cover_photo_url);
+          if (key) {
+            thumbnail_url = key;
+            console.log("[OG] R2 key for thumbnail", key);
+          }
+        }
+
+        const og_status = isThreadsUrl(url)
+          ? title && cover_photo_url && thumbnail_url
+            ? "done"
+            : "error"
+          : title && cover_photo_url
+            ? "done"
+            : "error";
         console.log("[OG] result", urlId, {
           title,
           description,
           cover_photo_url,
+          thumbnail_url,
           publisher,
           og_status,
         });
@@ -272,6 +329,7 @@ export default {
           title,
           description,
           cover_photo_url,
+          thumbnail_url,
           publisher,
           og_status,
         });
