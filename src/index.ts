@@ -61,6 +61,16 @@ function isThreadsUrl(url: string): boolean {
   }
 }
 
+function isInstagramUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    const h = u.hostname.toLowerCase();
+    return h === "instagram.com" || h === "www.instagram.com";
+  } catch {
+    return false;
+  }
+}
+
 /** 從 canonical_url 的 query string 取 key "q"，URL decode 後作為 title（用於 Google Maps）。 */
 function titleFromCanonicalQueryQ(canonicalUrl: string): string | undefined {
   try {
@@ -298,9 +308,9 @@ export default {
         }
 
         let thumbnail_url: string | undefined;
-        if (isThreadsUrl(url) && cover_photo_url) {
+        if ((isThreadsUrl(url) || isInstagramUrl(url)) && cover_photo_url) {
           console.log(
-            "[OG] Threads URL, downloading cover image to R2",
+            "[OG] Threads/IG URL, downloading cover image to R2",
             cover_photo_url,
           );
           const key = await getR2KeyFromDownloadImage(env, cover_photo_url);
@@ -310,7 +320,7 @@ export default {
           }
         }
 
-        const og_status = isThreadsUrl(url)
+        const og_status = isThreadsUrl(url) || isInstagramUrl(url)
           ? title && cover_photo_url && thumbnail_url
             ? "done"
             : "error"
