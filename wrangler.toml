@@ -12,7 +12,7 @@ max_batch_timeout = 30
 # wrangler secret put INTERNAL_SECRET
 # 或於 wrangler.toml 使用 vars（勿提交真實密鑰）
 [vars]
-BACKEND_URL = "https://save-it-backend-uqro.onrender.com"
+BACKEND_URL = "https://api.vvee.it"
 
 [observability]
 [observability.logs]
