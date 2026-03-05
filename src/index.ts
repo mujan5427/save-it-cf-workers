@@ -21,11 +21,25 @@ interface ScrapeResultData {
   image?: { url?: string | null } | null;
 }
 
-interface ScrapeBrowserApiResponse {
-  status: string;
-  statusCode?: number;
-  data?: ScrapeResultData;
-  screenshotUrl?: string | null;
+interface TwitterOEmbedResponse {
+  url?: string;
+  author_name?: string;
+  author_url?: string;
+  html?: string;
+  width?: number;
+  height?: number | null;
+  type?: string;
+  cache_age?: string;
+  provider_name?: string;
+  provider_url?: string;
+  version?: string;
+}
+
+function htmlToPlainText(html: string): string {
+  const withoutScripts = html.replace(/<script[\s\S]*?<\/script>/gi, " ");
+  const withoutTags = withoutScripts.replace(/<[^>]+>/g, " ");
+  const decoded = decodeHTML(withoutTags);
+  return decoded.replace(/\s+/g, " ").trim();
 }
 
 function isYouTubeUrl(url: string): boolean {
@@ -268,50 +282,28 @@ export default {
             publisher,
           });
         } else if (isTwitterOrXUrl(url)) {
-          const base = env.BACKEND_URL.replace(/\/$/, "");
-          const scrapeUrl = `${base}/internal/scrape-browser?url=${url}`;
-
-          console.log("[OG] Scraper (browser)", scrapeUrl);
-          const scrapeRes = await fetch(scrapeUrl, {
-            headers: { "x-internal-secret": env.INTERNAL_SECRET },
-          });
-          if (scrapeRes.status === 429) {
-            console.warn(
-              "[OG] Scraper (browser) rate limit (429), ack without retry",
-              urlId,
-            );
-            await postOg(env, { id: urlId, og_status: "error" });
-            message.ack();
-            continue;
+          const oembedUrl =
+            "https://publish.twitter.com/oembed?url=" +
+            encodeURIComponent(url);
+          console.log("[OG] Twitter/X, fetching oembed", oembedUrl);
+          const oembedRes = await fetch(oembedUrl);
+          if (!oembedRes.ok) {
+            throw new Error(`Twitter oembed failed: ${oembedRes.status}`);
           }
-          if (!scrapeRes.ok) {
-            throw new Error(`Scraper (browser) failed: ${scrapeRes.status}`);
-          }
-          const scrapeJson =
-            (await scrapeRes.json()) as ScrapeBrowserApiResponse;
-          const data = scrapeJson.data;
-          if (!data) {
-            console.warn(
-              "[OG] Scraper (browser) data missing",
-              scrapeJson.status,
-              urlId,
-            );
-            title = undefined;
-            description = undefined;
-            cover_photo_url = undefined;
-            canonical_url = undefined;
-            publisher = undefined;
+          const oembed = (await oembedRes.json()) as TwitterOEmbedResponse;
+          title = oembed.author_name ?? undefined;
+          canonical_url = oembed.url ?? undefined;
+          publisher = oembed.provider_name ?? undefined;
+          if (oembed.html) {
+            const text = htmlToPlainText(oembed.html);
+            description = text || undefined;
           } else {
-            title = data.title ?? undefined;
-            description = data.description ?? undefined;
-            cover_photo_url = data.image?.url ?? undefined;
-            canonical_url = data.url ?? undefined;
-            publisher = data.publisher ?? undefined;
+            description = undefined;
           }
-          console.log("[OG] Scraper (browser) result", {
+          cover_photo_url = undefined;
+          console.log("[OG] Twitter/X oembed result", {
             title,
             description,
-            cover_photo_url,
             canonical_url,
             publisher,
           });
