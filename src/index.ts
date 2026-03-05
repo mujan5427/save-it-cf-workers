@@ -38,6 +38,21 @@ function isYouTubeUrl(url: string): boolean {
   }
 }
 
+function isTwitterOrXUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    const h = u.hostname.toLowerCase();
+    return (
+      h === "twitter.com" ||
+      h === "www.twitter.com" ||
+      h === "x.com" ||
+      h === "www.x.com"
+    );
+  } catch {
+    return false;
+  }
+}
+
 function isGoogleMapsUrl(url: string): boolean {
   try {
     const u = new URL(url);
@@ -247,6 +262,52 @@ export default {
           console.log("[OG] oembed result", {
             title,
             cover_photo_url,
+            publisher,
+          });
+        } else if (isTwitterOrXUrl(url)) {
+          const base = env.BACKEND_URL.replace(/\/$/, "");
+          const scrapeUrl = `${base}/internal/scrape-browser?url=${encodeURIComponent(url)}`;
+
+          console.log("[OG] Scraper (browser)", scrapeUrl);
+          const scrapeRes = await fetch(scrapeUrl, {
+            headers: { "x-internal-secret": env.INTERNAL_SECRET },
+          });
+          if (scrapeRes.status === 429) {
+            console.warn(
+              "[OG] Scraper (browser) rate limit (429), ack without retry",
+              urlId,
+            );
+            await postOg(env, { id: urlId, og_status: "error" });
+            message.ack();
+            continue;
+          }
+          if (!scrapeRes.ok) {
+            throw new Error(`Scraper (browser) failed: ${scrapeRes.status}`);
+          }
+          const mql = (await scrapeRes.json()) as MicrolinkResponse;
+          if (mql.status !== "success" || !mql.data) {
+            console.warn(
+              "[OG] Scraper (browser) status or data missing",
+              mql.status,
+              urlId,
+            );
+            title = undefined;
+            description = undefined;
+            cover_photo_url = undefined;
+            canonical_url = mql.data?.url ?? undefined;
+            publisher = undefined;
+          } else {
+            title = mql.data.title ?? undefined;
+            description = mql.data.description ?? undefined;
+            cover_photo_url = mql.data.image?.url ?? undefined;
+            canonical_url = mql.data.url ?? undefined;
+            publisher = mql.data.publisher ?? undefined;
+          }
+          console.log("[OG] Scraper (browser) result", {
+            title,
+            description,
+            cover_photo_url,
+            canonical_url,
             publisher,
           });
         } else {
