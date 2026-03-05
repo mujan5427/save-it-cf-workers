@@ -12,17 +12,20 @@ export interface Env {
 
 // const MICROLINK_API = "https://api.microlink.io";
 
-interface MicrolinkResponse {
+interface ScrapeResultData {
+  lang?: string | null;
+  title?: string | null;
+  description?: string | null;
+  url?: string | null;
+  publisher?: string | null;
+  image?: { url?: string | null } | null;
+}
+
+interface ScrapeBrowserApiResponse {
   status: string;
   statusCode?: number;
-  data?: {
-    lang?: string;
-    title?: string;
-    description?: string;
-    url?: string;
-    publisher?: string;
-    image?: { url?: string };
-  };
+  data?: ScrapeResultData;
+  screenshotUrl?: string | null;
 }
 
 function isYouTubeUrl(url: string): boolean {
@@ -284,24 +287,25 @@ export default {
           if (!scrapeRes.ok) {
             throw new Error(`Scraper (browser) failed: ${scrapeRes.status}`);
           }
-          const mql = (await scrapeRes.json()) as MicrolinkResponse;
-          if (mql.status !== "success" || !mql.data) {
+          const scrapeJson = (await scrapeRes.json()) as ScrapeBrowserApiResponse;
+          const data = scrapeJson.data;
+          if (!data) {
             console.warn(
-              "[OG] Scraper (browser) status or data missing",
-              mql.status,
+              "[OG] Scraper (browser) data missing",
+              scrapeJson.status,
               urlId,
             );
             title = undefined;
             description = undefined;
             cover_photo_url = undefined;
-            canonical_url = mql.data?.url ?? undefined;
+            canonical_url = undefined;
             publisher = undefined;
           } else {
-            title = mql.data.title ?? undefined;
-            description = mql.data.description ?? undefined;
-            cover_photo_url = mql.data.image?.url ?? undefined;
-            canonical_url = mql.data.url ?? undefined;
-            publisher = mql.data.publisher ?? undefined;
+            title = data.title ?? undefined;
+            description = data.description ?? undefined;
+            cover_photo_url = data.image?.url ?? undefined;
+            canonical_url = data.url ?? undefined;
+            publisher = data.publisher ?? undefined;
           }
           console.log("[OG] Scraper (browser) result", {
             title,
@@ -311,16 +315,14 @@ export default {
             publisher,
           });
         } else {
-          // const microlinkUrl = `https://api.microlink.io?url=${encodeURIComponent(url)}`;
           const base = env.BACKEND_URL.replace(/\/$/, "");
-          // const microlinkUrl = `${base}/internal/microlink?url=${encodeURIComponent(url)}`;
-          const microlinkUrl = `${base}/internal/scrape?url=${encodeURIComponent(url)}`;
+          const scrapeUrl = `${base}/internal/scrape?url=${encodeURIComponent(url)}`;
 
-          console.log("[OG] Scraper", microlinkUrl);
-          const mqlRes = await fetch(microlinkUrl, {
+          console.log("[OG] Scraper", scrapeUrl);
+          const scrapeRes = await fetch(scrapeUrl, {
             headers: { "x-internal-secret": env.INTERNAL_SECRET },
           });
-          if (mqlRes.status === 429) {
+          if (scrapeRes.status === 429) {
             console.warn(
               "[OG] Scraper rate limit (429), ack without retry",
               urlId,
@@ -329,27 +331,32 @@ export default {
             message.ack();
             continue;
           }
-          if (!mqlRes.ok) {
-            throw new Error(`Microlink API failed: ${mqlRes.status}`);
+          if (!scrapeRes.ok) {
+            throw new Error(`Scraper failed: ${scrapeRes.status}`);
           }
-          const mql = (await mqlRes.json()) as MicrolinkResponse;
-          if (mql.status !== "success" || !mql.data) {
+          const scrapeJson = (await scrapeRes.json()) as {
+            status: string;
+            statusCode?: number;
+            data?: ScrapeResultData;
+          };
+          const data = scrapeJson.data;
+          if (!data || scrapeJson.status !== "success") {
             console.warn(
               "[OG] Scraper status or data missing",
-              mql.status,
+              scrapeJson.status,
               urlId,
             );
             title = undefined;
             description = undefined;
             cover_photo_url = undefined;
-            canonical_url = mql.data?.url ?? undefined;
+            canonical_url = data?.url ?? undefined;
             publisher = undefined;
           } else {
-            title = mql.data.title ?? undefined;
-            description = mql.data.description ?? undefined;
-            cover_photo_url = mql.data.image?.url ?? undefined;
-            canonical_url = mql.data.url ?? undefined;
-            publisher = mql.data.publisher ?? undefined;
+            title = data.title ?? undefined;
+            description = data.description ?? undefined;
+            cover_photo_url = data.image?.url ?? undefined;
+            canonical_url = data.url ?? undefined;
+            publisher = data.publisher ?? undefined;
           }
           console.log("[OG] Scraper result", {
             title,
