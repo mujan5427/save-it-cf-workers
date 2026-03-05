@@ -269,7 +269,7 @@ export default {
           });
         } else if (isTwitterOrXUrl(url)) {
           const base = env.BACKEND_URL.replace(/\/$/, "");
-          const scrapeUrl = `${base}/internal/scrape-browser?url=${encodeURIComponent(url)}`;
+          const scrapeUrl = `${base}/internal/scrape-browser?url=${url}`;
 
           console.log("[OG] Scraper (browser)", scrapeUrl);
           const scrapeRes = await fetch(scrapeUrl, {
@@ -287,7 +287,8 @@ export default {
           if (!scrapeRes.ok) {
             throw new Error(`Scraper (browser) failed: ${scrapeRes.status}`);
           }
-          const scrapeJson = (await scrapeRes.json()) as ScrapeBrowserApiResponse;
+          const scrapeJson =
+            (await scrapeRes.json()) as ScrapeBrowserApiResponse;
           const data = scrapeJson.data;
           if (!data) {
             console.warn(
@@ -388,13 +389,14 @@ export default {
           }
         }
 
-        const og_status = isThreadsUrl(url) || isInstagramUrl(url)
-          ? title && cover_photo_url && thumbnail_url
-            ? "done"
-            : "error"
-          : title && cover_photo_url
-            ? "done"
-            : "error";
+        const og_status =
+          isThreadsUrl(url) || isInstagramUrl(url)
+            ? title && cover_photo_url && thumbnail_url
+              ? "done"
+              : "error"
+            : title && cover_photo_url
+              ? "done"
+              : "error";
         console.log("[OG] result", urlId, {
           title,
           description,
