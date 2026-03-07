@@ -103,6 +103,23 @@ function isInstagramUrl(url: string): boolean {
   }
 }
 
+function isFacebookUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    const h = u.hostname.toLowerCase();
+    return (
+      h === "facebook.com" ||
+      h === "www.facebook.com" ||
+      h === "fb.com" ||
+      h === "www.fb.com" ||
+      h === "m.facebook.com" ||
+      h === "mbasic.facebook.com"
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** 從 canonical_url 的 query string 取 key "q"，URL decode 後作為 title（用於 Google Maps）。 */
 function titleFromCanonicalQueryQ(canonicalUrl: string): string | undefined {
   try {
@@ -369,9 +386,12 @@ export default {
         }
 
         let thumbnail_url: string | undefined;
-        if ((isThreadsUrl(url) || isInstagramUrl(url)) && cover_photo_url) {
+        if (
+          (isThreadsUrl(url) || isInstagramUrl(url) || isFacebookUrl(url)) &&
+          cover_photo_url
+        ) {
           console.log(
-            "[OG] Threads/IG URL, downloading cover image to R2",
+            "[OG] Threads/IG/Facebook URL, downloading cover image to R2",
             cover_photo_url,
           );
           const key = await getR2KeyFromDownloadImage(env, cover_photo_url);
@@ -382,7 +402,7 @@ export default {
         }
 
         const og_status =
-          isThreadsUrl(url) || isInstagramUrl(url)
+          isThreadsUrl(url) || isInstagramUrl(url) || isFacebookUrl(url)
             ? title && cover_photo_url && thumbnail_url
               ? "done"
               : "error"
