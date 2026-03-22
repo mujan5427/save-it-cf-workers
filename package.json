@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "og-consumer"
+    "og-consumer",
+    "email-inbound-parse-producer",
+    "email-inbound-parse-consumer"
   ],
   "scripts": {
     "dev": "cd og-consumer && wrangler dev",
@@ -12,7 +14,13 @@
     "deploy": "cd og-consumer && wrangler deploy",
     "deploy:og-consumer": "cd og-consumer && wrangler deploy",
     "tail": "cd og-consumer && wrangler tail",
-    "tail:og-consumer": "cd og-consumer && wrangler tail"
+    "tail:og-consumer": "cd og-consumer && wrangler tail",
+    "dev:email-inbound-parse-producer": "cd email-inbound-parse-producer && wrangler dev",
+    "deploy:email-inbound-parse-producer": "cd email-inbound-parse-producer && wrangler deploy",
+    "tail:email-inbound-parse-producer": "cd email-inbound-parse-producer && wrangler tail",
+    "dev:email-inbound-parse-consumer": "cd email-inbound-parse-consumer && wrangler dev",
+    "deploy:email-inbound-parse-consumer": "cd email-inbound-parse-consumer && wrangler deploy",
+    "tail:email-inbound-parse-consumer": "cd email-inbound-parse-consumer && wrangler tail"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20241127.0",

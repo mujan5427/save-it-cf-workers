@@ -1,5 +1,7 @@
 packages:
   - "og-consumer"
+  - "email-inbound-parse-producer"
+  - "email-inbound-parse-consumer"
 
 onlyBuiltDependencies:
   - esbuild
