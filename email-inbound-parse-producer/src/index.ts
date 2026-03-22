@@ -79,7 +79,9 @@ export default {
     const creator_email = extractCreatorEmail(envelope, from);
     const urls = extractUrlsFromTextAndHtml(text, html);
 
-    console.log("[Producer] request data", fd, envelope, urls);
+    console.log("[Producer] request data", { creator_email, urls });
+    console.log("[Producer] text", text);
+    console.log("[Producer] html", html);
 
     if (!creator_email) {
       console.warn("[Producer] missing creator_email");
