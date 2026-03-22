@@ -76,9 +76,10 @@ export default {
     const html = formFieldString(fd, "html");
     const from = formFieldString(fd, "from");
     const envelope = formFieldString(fd, "envelope");
-
     const creator_email = extractCreatorEmail(envelope, from);
     const urls = extractUrlsFromTextAndHtml(text, html);
+
+    console.log("[Producer] request data", fd, envelope, urls);
 
     if (!creator_email) {
       console.warn("[Producer] missing creator_email");
