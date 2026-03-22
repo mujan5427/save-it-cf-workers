@@ -80,6 +80,7 @@ export default {
     const urls = extractUrlsFromTextAndHtml(text, html);
 
     console.log("[Producer] request data", { creator_email, urls });
+    console.log("[Producer] request", JSON.stringify(request, null, 2));
     console.log("[Producer] text", text);
     console.log("[Producer] html", html);
 
