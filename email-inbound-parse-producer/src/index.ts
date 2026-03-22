@@ -1,4 +1,5 @@
 import type { ExportedHandler, Queue } from "@cloudflare/workers-types";
+import { simpleParser } from "mailparser";
 import { extractUrlsFromTextAndHtml } from "./extract-urls";
 
 export interface EmailInboundParseQueueMessage {
@@ -10,10 +11,47 @@ export interface Env {
   EMAIL_INBOUND_PARSE_QUEUE: Queue<EmailInboundParseQueueMessage>;
 }
 
-function formFieldString(fd: FormData, key: string): string {
+async function formFieldStringAsync(fd: FormData, key: string): Promise<string> {
   const v = fd.get(key);
+  if (v === null) return "";
   if (typeof v === "string") return v;
-  return "";
+  return (v as Blob).text();
+}
+
+/**
+ * 對齊後端 email.service：表單的 text/html 為空時，用 mailparser 解析 SendGrid 的 raw MIME（`email`）。
+ */
+async function resolveEmailBody(fd: FormData): Promise<{
+  text: string;
+  html: string;
+  subject: string;
+}> {
+  const text = await formFieldStringAsync(fd, "text");
+  const html = await formFieldStringAsync(fd, "html");
+  const subject = await formFieldStringAsync(fd, "subject");
+
+  if (text.trim() !== "" || html.trim() !== "") {
+    return { text, html, subject };
+  }
+
+  const rawMime = await formFieldStringAsync(fd, "email");
+  if (rawMime.trim() === "") {
+    return { text, html, subject };
+  }
+
+  try {
+    const parsed = await simpleParser(rawMime);
+    const htmlBody = parsed.html;
+    return {
+      text: parsed.text ?? "",
+      html: typeof htmlBody === "string" ? htmlBody : "",
+      subject:
+        subject.trim() !== "" ? subject : (parsed.subject ?? ""),
+    };
+  } catch (err) {
+    console.error("[Producer] mailparser failed", err);
+    return { text, html, subject };
+  }
 }
 
 /**
@@ -72,17 +110,23 @@ export default {
       );
     }
 
-    const text = formFieldString(fd, "text");
-    const html = formFieldString(fd, "html");
-    const from = formFieldString(fd, "from");
-    const envelope = formFieldString(fd, "envelope");
+    const { text, html, subject } = await resolveEmailBody(fd);
+    const from = await formFieldStringAsync(fd, "from");
+    const envelope = await formFieldStringAsync(fd, "envelope");
     const creator_email = extractCreatorEmail(envelope, from);
-    const urls = extractUrlsFromTextAndHtml(text, html);
 
-    console.log("[Producer] request data", { creator_email, urls });
-    console.log("[Producer] request", JSON.stringify(request, null, 2));
-    console.log("[Producer] text", text);
-    console.log("[Producer] html", html);
+    const textForUrls = [subject, text]
+      .filter((s) => s.trim() !== "")
+      .join("\n");
+    const urls = extractUrlsFromTextAndHtml(textForUrls, html);
+
+    console.log("[Producer] request data", {
+      creator_email,
+      urls,
+      textLen: text.length,
+      htmlLen: html.length,
+      subjectLen: subject.length,
+    });
 
     if (!creator_email) {
       console.warn("[Producer] missing creator_email");

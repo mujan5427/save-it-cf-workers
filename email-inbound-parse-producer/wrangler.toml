@@ -1,6 +1,7 @@
 name = "save-it-cf-workers-email-inbound-parse-producer"
 main = "src/index.ts"
 compatibility_date = "2024-11-01"
+compatibility_flags = ["nodejs_compat"]
 
 [[queues.producers]]
 queue = "save-it-email-inbound-parse"
