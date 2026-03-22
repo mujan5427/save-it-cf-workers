@@ -8,19 +8,6 @@ export interface EmailInboundParseQueueMessage {
 
 export interface Env {
   EMAIL_INBOUND_PARSE_QUEUE: Queue<EmailInboundParseQueueMessage>;
-  INTERNAL_SECRET: string;
-}
-
-function timingSafeEqualString(a: string, b: string): boolean {
-  const enc = new TextEncoder();
-  const ba = enc.encode(a);
-  const bb = enc.encode(b);
-  if (ba.length !== bb.length) return false;
-  let diff = 0;
-  for (let i = 0; i < ba.length; i++) {
-    diff |= ba[i]! ^ bb[i]!;
-  }
-  return diff === 0;
 }
 
 function formFieldString(fd: FormData, key: string): string {
@@ -64,23 +51,6 @@ export default {
     if (request.method !== 'POST') {
       return new Response(JSON.stringify({ success: false, error: 'Method Not Allowed' }), {
         status: 405,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
-
-    const expected = env.INTERNAL_SECRET;
-    if (!expected) {
-      console.error('[Producer] INTERNAL_SECRET is not configured');
-      return new Response(JSON.stringify({ success: false, error: 'Server misconfigured' }), {
-        status: 500,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
-
-    const provided = request.headers.get('x-webhook-secret');
-    if (provided === null || !timingSafeEqualString(provided, expected)) {
-      return new Response(JSON.stringify({ success: false, error: 'Forbidden' }), {
-        status: 403,
         headers: { 'Content-Type': 'application/json' },
       });
     }
