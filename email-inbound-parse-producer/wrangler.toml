@@ -1,4 +1,4 @@
-name = "email-inbound-parse-producer"
+name = "save-it-cf-workers-email-inbound-parse-producer"
 main = "src/index.ts"
 compatibility_date = "2024-11-01"
 
