@@ -1,0 +1,9 @@
+{
+  "name": "save-it-cf-workers-og-consumer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "entities": "^5.0.0"
+  }
+}

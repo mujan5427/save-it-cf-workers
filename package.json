@@ -1,15 +1,18 @@
 {
   "name": "save-it-cf-workers",
-  "version": "0.0.1",
+  "version": "0.0.0",
   "private": true,
   "type": "module",
+  "workspaces": [
+    "og-consumer"
+  ],
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "tail": "wrangler tail"
-  },
-  "dependencies": {
-    "entities": "^5.0.0"
+    "dev": "cd og-consumer && wrangler dev",
+    "dev:og-consumer": "cd og-consumer && wrangler dev",
+    "deploy": "cd og-consumer && wrangler deploy",
+    "deploy:og-consumer": "cd og-consumer && wrangler deploy",
+    "tail": "cd og-consumer && wrangler tail",
+    "tail:og-consumer": "cd og-consumer && wrangler tail"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20241127.0",
