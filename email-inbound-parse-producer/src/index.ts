@@ -11,7 +11,10 @@ export interface Env {
   EMAIL_INBOUND_PARSE_QUEUE: Queue<EmailInboundParseQueueMessage>;
 }
 
-async function formFieldStringAsync(fd: FormData, key: string): Promise<string> {
+async function formFieldStringAsync(
+  fd: FormData,
+  key: string,
+): Promise<string> {
   const v = fd.get(key);
   if (v === null) return "";
   if (typeof v === "string") return v;
@@ -45,8 +48,7 @@ async function resolveEmailBody(fd: FormData): Promise<{
     return {
       text: parsed.text ?? "",
       html: typeof htmlBody === "string" ? htmlBody : "",
-      subject:
-        subject.trim() !== "" ? subject : (parsed.subject ?? ""),
+      subject: subject.trim() !== "" ? subject : (parsed.subject ?? ""),
     };
   } catch (err) {
     console.error("[Producer] mailparser failed", err);
