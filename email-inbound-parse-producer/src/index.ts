@@ -5,6 +5,7 @@ import { extractUrlsFromTextAndHtml } from "./extract-urls";
 export interface EmailInboundParseQueueMessage {
   original_url: string;
   creator_email: string;
+  subject: string;
 }
 
 export interface Env {
@@ -128,6 +129,7 @@ export default {
       textLen: text.length,
       htmlLen: html.length,
       subjectLen: subject.length,
+      subject,
     });
 
     if (!creator_email) {
@@ -165,6 +167,7 @@ export default {
         await env.EMAIL_INBOUND_PARSE_QUEUE.send({
           original_url,
           creator_email,
+          subject,
         });
 
         console.log("[Producer] enqueued", original_url);

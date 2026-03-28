@@ -1,13 +1,41 @@
-import type { ExportedHandler, MessageBatch } from "@cloudflare/workers-types";
+import type { ExportedHandler, Message, MessageBatch } from "@cloudflare/workers-types";
 
 export interface EmailInboundParseQueueMessage {
   original_url: string;
   creator_email: string;
+  subject: string;
 }
 
 export interface Env {
   BACKEND_URL: string;
   INTERNAL_SECRET: string;
+}
+
+async function settleAfterInboundApi(
+  res: Response,
+  message: Message,
+  logRef: string,
+  okLog: string,
+): Promise<void> {
+  if (res.ok) {
+    console.log(okLog, logRef);
+    message.ack();
+    return;
+  }
+
+  const text = await res.text().then((t) => t.slice(0, 500));
+  console.error("[InboundParse Consumer] API error", res.status, logRef, text);
+
+  if (res.status === 409) {
+    message.ack();
+    return;
+  }
+
+  if (res.status >= 500) {
+    message.retry();
+  } else {
+    message.ack();
+  }
 }
 
 export default {
@@ -26,7 +54,7 @@ export default {
 
   async queue(batch: MessageBatch, env: Env): Promise<void> {
     const base = env.BACKEND_URL.replace(/\/$/, "");
-    const endpoint = `${base}/internal/bookmarks`;
+    const bookmarksEndpoint = `${base}/internal/bookmarks`;
 
     console.log("[InboundParse Consumer] queue", batch.messages);
 
@@ -38,15 +66,44 @@ export default {
         typeof body?.creator_email === "string"
           ? body.creator_email.trim()
           : "";
+      const subjectTrimmed =
+        typeof body?.subject === "string" ? body.subject.trim() : "";
 
-      if (!original_url || !creator_email) {
+      const isParticipantFlow = subjectTrimmed.length === 6;
+
+      if (isParticipantFlow) {
+        if (!creator_email) {
+          console.warn("[InboundParse Consumer] invalid message (participant)", body);
+          message.ack();
+          continue;
+        }
+      } else if (!original_url || !creator_email) {
         console.warn("[InboundParse Consumer] invalid message", body);
         message.ack();
         continue;
       }
 
       try {
-        const res = await fetch(endpoint, {
+        if (isParticipantFlow) {
+          const endpoint = `${base}/internal/notes/${encodeURIComponent(subjectTrimmed)}/participants`;
+          const res = await fetch(endpoint, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-internal-secret": env.INTERNAL_SECRET,
+            },
+            body: JSON.stringify({ email: creator_email }),
+          });
+          await settleAfterInboundApi(
+            res,
+            message,
+            subjectTrimmed,
+            "[InboundParse Consumer] participant added",
+          );
+          continue;
+        }
+
+        const res = await fetch(bookmarksEndpoint, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -54,38 +111,16 @@ export default {
           },
           body: JSON.stringify({ original_url, creator_email }),
         });
-
-        if (res.ok) {
-          console.log(
-            "[InboundParse Consumer] bookmark created",
-            original_url.slice(0, 80),
-          );
-          message.ack();
-          continue;
-        }
-
-        const text = await res.text().then((t) => t.slice(0, 500));
-        console.error(
-          "[InboundParse Consumer] API error",
-          res.status,
+        await settleAfterInboundApi(
+          res,
+          message,
           original_url.slice(0, 80),
-          text,
+          "[InboundParse Consumer] bookmark created",
         );
-
-        if (res.status === 409) {
-          message.ack();
-          continue;
-        }
-
-        if (res.status >= 500) {
-          message.retry();
-        } else {
-          message.ack();
-        }
       } catch (err) {
         console.error(
           "[InboundParse Consumer] request error",
-          original_url,
+          isParticipantFlow ? subjectTrimmed : original_url,
           err,
         );
         message.retry();
